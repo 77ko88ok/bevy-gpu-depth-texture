@@ -1,11 +1,24 @@
-use crate::{
-    Asset, AsBindGroup, Assets, Commands, Extent3d, ExtractResource, ExtractedCamera, FromWorld,
-    GpuImage, Handle, Image, ImageCompareFunction, ImageSampler, ImageSamplerDescriptor, Material,
-    Mesh, Mesh3d, MeshMaterial3d, Origin3d, Plane3d, RenderApp, RenderAssetUsages, RenderAssets,
-    RenderContext, Res, Resource, ShaderRef, TexelCopyTextureInfo, TextureAspect, TextureDimension,
-    TextureFormat, Transform, TypePath, Vec2, Vec3, ViewDepthStencilTexture, ViewQuery, World,
-    DEPTH_TEXTURE_SIZE,
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{ImageCompareFunction, ImageSampler, ImageSamplerDescriptor},
+    prelude::*,
+    render::{
+        camera::ExtractedCamera,
+        extract_resource::ExtractResource,
+        render_asset::RenderAssets,
+        render_resource::{
+            AsBindGroup, Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, TextureDimension,
+            TextureFormat,
+        },
+        renderer::{RenderContext, ViewQuery},
+        texture::GpuImage,
+        view::ViewDepthStencilTexture,
+        RenderApp,
+    },
+    shader::ShaderRef,
 };
+
+use crate::world::DEPTH_TEXTURE_SIZE;
 
 static SHADER_ASSET_PATH: &str = "shaders/show_depth_texture_material_annotated.wesl";
 

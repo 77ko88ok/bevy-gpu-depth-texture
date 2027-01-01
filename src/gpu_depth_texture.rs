@@ -11,7 +11,7 @@
 //   - copy_texture_to_texture のコピー先として生 Texture を渡す
 //
 // 使用方法:
-//   use bevy_gpu_depth_texture::*;
+//   use bevy_gpu_depth_texture::gpu_depth_texture::GpuDepthPlugin;
 //   app.add_plugins(GpuDepthPlugin);
 //
 // 注意:
@@ -22,12 +22,22 @@
 //   までを焦点にしています。
 // ============================================================================
 
-use crate::{
-    App, Core3d, Core3dSystems, DiagnosticsStore, Extent3d, ExtractedCamera,
-    FrameTimeDiagnosticsPlugin, Origin3d, Plugin, RenderApp, RenderContext, RenderDevice, Res,
-    ResMut, Resource, TexelCopyTextureInfo, Texture, TextureAspect, TextureFormat,
-    ViewDepthStencilTexture, ViewQuery, Update, info, warn, wgpu,
+use bevy::{
+    core_pipeline::schedule::{Core3d, Core3dSystems},
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    prelude::*,
+    render::{
+        camera::ExtractedCamera,
+        render_resource::{
+            Extent3d, Origin3d, TexelCopyTextureInfo, Texture, TextureAspect,
+            TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+        },
+        renderer::{RenderContext, RenderDevice, ViewQuery},
+        view::ViewDepthStencilTexture,
+        RenderApp,
+    },
 };
+use tracing::{info, warn};
 
 // 深度テクスチャサイズ（テクセル単位）
 const GPU_DEPTH_TEXTURE_SIZE: u32 = 256;
@@ -117,20 +127,20 @@ fn create_gpu_depth_texture(
 
     // wgpu のテクスチャデスクリプタ。
     // Bevy の TextureFormat は wgpu::TextureFormat と整合する。
-    let texture = render_device.create_texture(&wgpu::TextureDescriptor {
+    let texture = render_device.create_texture(&TextureDescriptor {
         label: Some("gpu_depth_texture"),
-        size: wgpu::Extent3d {
+        size: Extent3d {
             width: size.width,
             height: size.height,
             depth_or_array_layers: size.depth_or_array_layers,
         },
         mip_level_count: 1,
         sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Depth32Float,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::TEXTURE_BINDING,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Depth32Float,
+        usage: TextureUsages::RENDER_ATTACHMENT
+            | TextureUsages::COPY_DST
+            | TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
 

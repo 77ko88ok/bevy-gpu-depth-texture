@@ -1,7 +1,4 @@
-use crate::{
-    Assets, Color, Commands, Component, Cuboid, Mesh, Mesh3d, MeshMaterial3d, Query, Res,
-    StandardMaterial, Time, Transform, default,
-};
+use bevy::prelude::*;
 
 #[derive(Component)]
 pub struct RotatingCube;

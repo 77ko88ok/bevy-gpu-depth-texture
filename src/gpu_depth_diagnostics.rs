@@ -11,17 +11,18 @@
 //   3. GPU テクスチャ作成・コピーの実行有無フラグ
 //
 // 使用方法:
-//   use bevy_gpu_depth_texture::*;
+//   use bevy_gpu_depth_texture::gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin;
 //   app.add_plugins(GpuDepthDiagnosticsPlugin);
 //
 // 環境変数で詳細ログを有効化:
 //   RUST_LOG=bevy_gpu_depth_texture=debug,tracing=info cargo run
 // ============================================================================
 
-use crate::{
-    App, DiagnosticsStore, FrameTimeDiagnosticsPlugin, Plugin, Res, ResMut, Resource, Time, Update,
-    debug, info,
+use bevy::{
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    prelude::*,
 };
+use tracing::{debug, info};
 
 // --- 計測対象のマーカーリソース ---
 #[derive(Resource, Default, Debug)]

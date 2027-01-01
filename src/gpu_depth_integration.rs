@@ -9,7 +9,7 @@
 // 以下のように `app.add_plugins(GpuDepthPlugin)` を追加します。
 //
 // 例:
-//   use bevy_gpu_depth_texture::*;
+//   use bevy_gpu_depth_texture::gpu_depth_texture::GpuDepthPlugin;
 //   app.add_plugins(GpuDepthPlugin);
 //
 // また、トレーシング出力を有効にするには環境変数でログレベルを指定:
@@ -17,7 +17,7 @@
 // ============================================================================
 
 #[allow(unused_imports)]
-use crate::GpuDepthPlugin;
+use crate::gpu_depth_texture::GpuDepthPlugin;
 
 // メインアプリへの組み込みパターン（コメントアウト）:
 // fn app_setup(mut app: App) {

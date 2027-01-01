@@ -1,7 +1,11 @@
+use bevy::prelude::*;
+
 use crate::{
-    Assets, Commands, DemoDepthTexture, Mesh, PointLight, Res, ResMut, ShowDepthTextureMaterial,
-    StandardMaterial, Transform, spawn_depth_only_camera, spawn_instructions, spawn_main_camera,
-    spawn_plane, spawn_rotating_cube,
+    render::{DemoDepthTexture, ShowDepthTextureMaterial, spawn_plane},
+    world::{
+        camera::{spawn_depth_only_camera, spawn_instructions, spawn_main_camera},
+        cube::spawn_rotating_cube,
+    },
 };
 
 pub fn world_setup (

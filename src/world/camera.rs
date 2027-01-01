@@ -1,9 +1,18 @@
-use crate::{
-    ButtonInput, CAMERA_MOVEMENT_SPEED, Camera, Camera3d, Commands, Cone, DEPTH_TEXTURE_SIZE,
-    DepthPrepass, FRAC_PI_2, GlobalTransform, Gizmos, Isometry3d, KeyCode, LIME, Msaa, Node, PI,
-    PositionType, Quat, Query, RenderTarget, Res, Text, Time, Transform, UVec2, Vec3, acos, atan2,
-    px, sin_cos, vec3,
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use bevy::{
+    camera::RenderTarget,
+    color::palettes::css::LIME,
+    core_pipeline::prepass::DepthPrepass,
+    input::ButtonInput,
+    math::{
+        Isometry3d,
+        ops::{acos, atan2, sin_cos},
+    },
+    prelude::*,
 };
+
+use crate::world::{CAMERA_MOVEMENT_SPEED, DEPTH_TEXTURE_SIZE};
 
 pub fn spawn_depth_only_camera(commands: &mut Commands) {
 
