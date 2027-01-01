@@ -1,4 +1,7 @@
-// use bevy_depth_texture_practice::*;
+use crate::{
+    Assets, Color, Commands, Component, Cuboid, Mesh, Mesh3d, MeshMaterial3d, Query, Res,
+    StandardMaterial, Time, Transform, default,
+};
 
 #[derive(Component)]
 pub struct RotatingCube;

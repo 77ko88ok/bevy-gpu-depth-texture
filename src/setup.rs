@@ -1,23 +1,8 @@
-/*
-
-use crate::render::{
-    ShowDepthTextureMaterial,
-    DemoDepthTexture,
-    spawn_plane,
+use crate::{
+    Assets, Commands, DemoDepthTexture, Mesh, PointLight, Res, ResMut, ShowDepthTextureMaterial,
+    StandardMaterial, Transform, spawn_depth_only_camera, spawn_instructions, spawn_main_camera,
+    spawn_plane, spawn_rotating_cube,
 };
-
-use crate::world::{
-    cube::{
-        spawn_rotating_cube,
-    },
-    camera::{
-        spawn_depth_only_camera,
-        spawn_main_camera,
-        spawn_instructions,
-    }
-};
-
-*/
 
 pub fn world_setup (
 

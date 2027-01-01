@@ -7,3 +7,5 @@ pub const CAMERA_MOVEMENT_SPEED: f32 = 2.0;
 pub mod camera;
 pub mod cube;
 
+pub use camera::*;
+pub use cube::*;

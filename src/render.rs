@@ -1,32 +1,10 @@
-/*
-use bevy_depth_texture_practice::*;
-
-use crate::world::DEPTH_TEXTURE_SIZE;
-
-*/
-
-pub use bevy::{
-    asset::RenderAssetUsages,
-    camera::RenderTarget,
-    color::palettes::css::LIME,
-    core_pipeline::{prepass::DepthPrepass, schedule::Core3d, Core3dSystems},
-    image::{ImageCompareFunction, ImageSampler, ImageSamplerDescriptor},
-    math::ops::{acos, atan2, sin_cos},
-    prelude::*,
-    render::{
-        camera::ExtractedCamera,
-        extract_resource::{ExtractResource, ExtractResourcePlugin},
-        render_asset::RenderAssets,
-        render_resource::{
-            AsBindGroup, Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, TextureDimension,
-            TextureFormat,
-        },
-        renderer::{RenderContext, ViewQuery},
-        texture::GpuImage,
-        view::ViewDepthStencilTexture,
-        RenderApp,
-    },
-    shader::ShaderRef,
+use crate::{
+    Asset, AsBindGroup, Assets, Commands, Extent3d, ExtractResource, ExtractedCamera, FromWorld,
+    GpuImage, Handle, Image, ImageCompareFunction, ImageSampler, ImageSamplerDescriptor, Material,
+    Mesh, Mesh3d, MeshMaterial3d, Origin3d, Plane3d, RenderApp, RenderAssetUsages, RenderAssets,
+    RenderContext, Res, Resource, ShaderRef, TexelCopyTextureInfo, TextureAspect, TextureDimension,
+    TextureFormat, Transform, TypePath, Vec2, Vec3, ViewDepthStencilTexture, ViewQuery, World,
+    DEPTH_TEXTURE_SIZE,
 };
 
 static SHADER_ASSET_PATH: &str = "shaders/show_depth_texture_material_annotated.wesl";
@@ -228,9 +206,9 @@ impl FromWorld for DemoDepthTexture {
 }
 
 impl ExtractResource<RenderApp> for DemoDepthTexture {
-    
+
     type Source = Self;
-    
+
     fn extract_resource(source: &Self::Source) -> Self {
 
         // 参照外してcloneするのは非効率的なようにみえるが、この処理が必須なのはなぜか

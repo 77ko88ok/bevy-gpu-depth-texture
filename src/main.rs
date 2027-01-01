@@ -1,36 +1,11 @@
-/*
-use bevy_depth_texture_practice::*;
+// ============================================================================
+// エントリーポイント
+//
+// 外部クレート・内部モジュールの公開はすべて lib.rs で管理しているため、
+// ここではクレートルートを glob import するだけにしている。
+// ============================================================================
 
-mod setup;
-use setup::{
-    world_setup,
-};
-
-mod render;
-use render::{
-    DemoDepthTexture,
-    ShowDepthTextureMaterial,
-    copy_depth_texture_system,
-};
-
-mod world;
-use world::{
-    cube::{
-        rotate_cube,
-    },
-    camera::{
-        draw_camera_gizmo,
-        move_camera,
-    }
-};
-
-// gpu tracing
-mod gpu_depth_diagnostics;
-use gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin;
-
-*/
-
-// 本コード
+use bevy_gpu_depth_texture::*;
 
 fn main() {
     let mut app = App::new();
@@ -73,7 +48,7 @@ fn main() {
     //cargo run -- dump-schedule renderapp::Render -o render.dot
     //cargo run -- dump-schedule ExtractSchedule --sub-app renderapp -o extract.dot
     //dot -Tsvg render_graph.dot -o render_graph.svg
-    app.add_plugins(bevy_mod_debugdump::CommandLineArgs);
+    app.add_plugins(bevy_mod_debugdump::CommandLineArgs); // bevy_mod_debugdump も lib.rs で再エクスポート済み
 
     app.run();
 }

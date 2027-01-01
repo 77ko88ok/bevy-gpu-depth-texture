@@ -5,30 +5,23 @@
 // Bevy 0.20 対応。GPU 深度テクスチャ作成・コピーのオーバーヘッドを
 // 計測・報告する診断モジュール。
 //
-// このファイルは `main.rs` とは独立しており、ビルドには組み込まれません。
-//
 // 提供する計測機能:
 //   1. フレーム時間（FPS / フレーム秒）のログ出力
 //   2. エンティティ数・コンポーネント数などの ECS 状態情報
 //   3. GPU テクスチャ作成・コピーの実行有無フラグ
 //
 // 使用方法:
-//   use bevy_depth_texture::gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin;
+//   use bevy_gpu_depth_texture::*;
 //   app.add_plugins(GpuDepthDiagnosticsPlugin);
 //
 // 環境変数で詳細ログを有効化:
-//   RUST_LOG=bevy_depth_texture=debug,tracing=info cargo run
+//   RUST_LOG=bevy_gpu_depth_texture=debug,tracing=info cargo run
 // ============================================================================
 
-use bevy::{
-    app::{App, Plugin, Update},
-    diagnostic::{
-        DiagnosticsStore, 
-        FrameTimeDiagnosticsPlugin
-    },
-    prelude::*,
+use crate::{
+    App, DiagnosticsStore, FrameTimeDiagnosticsPlugin, Plugin, Res, ResMut, Resource, Time, Update,
+    debug, info,
 };
-use tracing::{debug, info};
 
 // --- 計測対象のマーカーリソース ---
 #[derive(Resource, Default, Debug)]

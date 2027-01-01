@@ -4,15 +4,15 @@
 //
 // Bevy 0.20 対応。GPU 上で深度テクスチャを直接作成するデモモジュール。
 //
-// このファイルは `src/render.rs` など既存ファイルとは独立しており、
-// ビルドには組み込まれていません（`mod gpu_depth_texture;` を
-// `lib.rs` / `main.rs` に追加することで有効化できます）。
-//
 // 学習目的:
 //   - RenderDevice::create_texture() で GPU 上に深度テクスチャを直接作成
 //   - RenderAssets<GpuImage> / Assets<Image> アセットパイプラインを介さず
 //     wgpu テクスチャをコピー先に使用
 //   - copy_texture_to_texture のコピー先として生 Texture を渡す
+//
+// 使用方法:
+//   use bevy_gpu_depth_texture::*;
+//   app.add_plugins(GpuDepthPlugin);
 //
 // 注意:
 //   Bevy の標準マテリアル（AsBindGroup + #[texture(...)]）は
@@ -22,24 +22,12 @@
 //   までを焦点にしています。
 // ============================================================================
 
-use bevy::{
-    app::{App, Plugin, Update},
-    core_pipeline::schedule::{Core3d, Core3dSystems},
-    diagnostic::{FrameTimeDiagnosticsPlugin, DiagnosticsStore},
-    render::{
-        camera::ExtractedCamera,
-        render_resource::{
-            Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, Texture,
-            TextureDimension, TextureFormat,
-        },
-        renderer::{RenderContext, RenderDevice},
-        view::ViewDepthStencilTexture,
-        RenderApp,
-    },
-    prelude::*,
+use crate::{
+    App, Core3d, Core3dSystems, DiagnosticsStore, Extent3d, ExtractedCamera,
+    FrameTimeDiagnosticsPlugin, Origin3d, Plugin, RenderApp, RenderContext, RenderDevice, Res,
+    ResMut, Resource, TexelCopyTextureInfo, Texture, TextureAspect, TextureFormat,
+    ViewDepthStencilTexture, ViewQuery, Update, info, warn, wgpu,
 };
-use tracing::{info, warn};
-use wgpu;
 
 // 深度テクスチャサイズ（テクセル単位）
 const GPU_DEPTH_TEXTURE_SIZE: u32 = 256;
@@ -53,8 +41,25 @@ pub struct GpuDepthTexture {
     pub format: TextureFormat,
 }
 
+impl Default for GpuDepthTexture {
+    fn default() -> Self {
+        Self {
+            texture: None,
+            size: Extent3d {
+                width: GPU_DEPTH_TEXTURE_SIZE,
+                height: GPU_DEPTH_TEXTURE_SIZE,
+                depth_or_array_layers: 1,
+            },
+            format: TextureFormat::Depth32Float,
+        }
+    }
+}
+
 /// GPU 深度テクスチャ作成・コピーを統合するプラグイン。
-impl Plugin for GpuDepthTexture {
+#[derive(Default)]
+pub struct GpuDepthPlugin;
+
+impl Plugin for GpuDepthPlugin {
     fn build(&self, app: &mut App) {
         // --- フレーム時間診断プラグイン（オーバーヘッド計測用）---
         // FrameTimeDiagnosticsPlugin を追加すると、DiagnosticsStore を通じて
@@ -198,7 +203,7 @@ fn report_gpu_depth_diagnostics(
     gpu_depth: Option<Res<GpuDepthTexture>>,
 ) {
     // FPS 診断値を取得。
-    if let Some(fps_diagnostic) = diagnostics.get(&bevy::diagnostic::FrameTimeDiagnosticsPlugin::FPS)
+    if let Some(fps_diagnostic) = diagnostics.get(&FrameTimeDiagnosticsPlugin::FPS)
     {
         if let Some(fps_value) = fps_diagnostic.value() {
             info!(fps = %fps_value, "frame diagnostics");
