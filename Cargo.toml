@@ -1,0 +1,39 @@
+[package]
+name = "bevy_gpu_depth_texture"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = {version = "0.20" , default-features = false, features = ["3d", "ui"]} #, "dynamic_linking"]},
+# bevy-inspector-egui = {version = "0.38"}
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+bevy_mod_debugdump = { path = "../bevy_mod_debugdump_arranged" }
+install = "0.0.0"
+wgpu = "31.0.1"
+
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+incremental = true
+codegen-units = 256 
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = "line-tables-only"
+incremental = true
+codegen-units = 256
+
+[profile.release]
+opt-level = 1
+debug = "line-tables-only"
+incremental = true
+codegen-units = 16 #default
+lto = "thin"
+
+[profile.release.package."*"]
+opt-level = 3
+debug = "line-tables-only"
+incremental = true
+codegen-units = 16 #default
