@@ -1,24 +1,32 @@
-/*
-use bevy_depth_texture_practice::*;
+use std::f32::consts::{FRAC_PI_2, PI};
 
-use crate::world::CAMERA_MOVEMENT_SPEED;
-use crate::world::DEPTH_TEXTURE_SIZE;
+use bevy::{
+    camera::RenderTarget,
+    color::palettes::css::LIME,
+    core_pipeline::prepass::DepthPrepass,
+    input::ButtonInput,
+    math::{
+        Isometry3d,
+        ops::{acos, atan2, sin_cos},
+    },
+    prelude::*,
+};
 
-*/
+use crate::world::{CAMERA_MOVEMENT_SPEED, DEPTH_TEXTURE_SIZE};
 
 pub fn spawn_depth_only_camera(commands: &mut Commands) {
 
     commands.spawn(
         (
             Camera3d::default(),
-            
+
             Transform::from_xyz(-4.0, -5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
 
             Camera {
                 order: -1,
                 ..Camera::default()
             },
-            
+
             RenderTarget::None {
                 size: UVec2::splat(DEPTH_TEXTURE_SIZE),
             },
@@ -159,7 +167,7 @@ pub fn move_camera(
 
         if keyboard.pressed(KeyCode::KeyW) {
 
-            spherical_coords.inclination 
+            spherical_coords.inclination
                 -= time.delta_secs() * CAMERA_MOVEMENT_SPEED;
 
             changed = true;
@@ -168,9 +176,9 @@ pub fn move_camera(
 
         if keyboard.pressed(KeyCode::KeyS) {
 
-            spherical_coords.inclination 
+            spherical_coords.inclination
                 += time.delta_secs() * CAMERA_MOVEMENT_SPEED;
-            
+
             changed = true;
 
         }
@@ -179,7 +187,7 @@ pub fn move_camera(
 
             spherical_coords.azimuth
                 += time.delta_secs() * CAMERA_MOVEMENT_SPEED;
-            
+
             changed = true;
 
         }
@@ -188,14 +196,14 @@ pub fn move_camera(
 
             spherical_coords.azimuth
                 -= time .delta_secs() * CAMERA_MOVEMENT_SPEED;
-            
+
             changed = true;
 
         }
 
         if changed {
 
-            spherical_coords.inclination 
+            spherical_coords.inclination
                 = spherical_coords.inclination.clamp(0.01, PI - 0.01);
 
             transform.translation = spherical_coords.to_cartesian();

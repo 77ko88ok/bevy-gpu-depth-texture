@@ -4,19 +4,19 @@
 //
 // Bevy 0.20 対応。`GpuDepthPlugin` をメインアプリに組み込む統合例。
 //
-// このファイルは `main.rs` とは独立しており、ビルドには組み込まれません。
-// `main.rs` で `GpuDepthPlugin` を使用したい場合は、以下のように
-// `app.add_plugins(GpuDepthPlugin)` を追加します。
+// このファイルはビルド対象には含まれるが、実際のプラグイン登録は
+// `main.rs` 側で行う。`main.rs` で `GpuDepthPlugin` を使用したい場合は、
+// 以下のように `app.add_plugins(GpuDepthPlugin)` を追加します。
 //
 // 例:
-//   use bevy_depth_texture::gpu_depth_texture::GpuDepthPlugin;
+//   use bevy_gpu_depth_texture::gpu_depth_texture::GpuDepthPlugin;
 //   app.add_plugins(GpuDepthPlugin);
 //
 // また、トレーシング出力を有効にするには環境変数でログレベルを指定:
-//   RUST_LOG=bevy_depth_texture=info,debug cargo run
+//   RUST_LOG=bevy_gpu_depth_texture=info,debug cargo run
 // ============================================================================
 
-use bevy::prelude::*;
+#[allow(unused_imports)]
 use crate::gpu_depth_texture::GpuDepthPlugin;
 
 // メインアプリへの組み込みパターン（コメントアウト）:

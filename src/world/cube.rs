@@ -1,4 +1,4 @@
-// use bevy_depth_texture_practice::*;
+use bevy::prelude::*;
 
 #[derive(Component)]
 pub struct RotatingCube;

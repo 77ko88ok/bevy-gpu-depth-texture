@@ -2,75 +2,157 @@
 // src/gpu_depth_texture.rs
 // made for learning Bevy 0.20 depth-to-texture example
 //
-// Bevy 0.20 対応。GPU 上で深度テクスチャを直接作成するデモモジュール。
+// Bevy 0.20 対応。GPU 上で深度テクスチャを直接作成し、そのまま
+// `ShowDepthTextureMaterial` (AsBindGroup + WESL) で描画するモジュール。
 //
-// このファイルは `src/render.rs` など既存ファイルとは独立しており、
-// ビルドには組み込まれていません（`mod gpu_depth_texture;` を
-// `lib.rs` / `main.rs` に追加することで有効化できます）。
+// 全体の流れ:
+//   1. メインアプリ: `GpuDepthTextureHandle` が「ハンドル (AssetId) を確保するためだけ」の
+//      ダミー Image を Assets<Image> に登録する (GPU アップロードはされない)
+//   2. レンダーアプリ: `create_gpu_depth_texture` が RenderDevice::create_texture() で
+//      生の wgpu Texture を作成し、GpuImage を組み立てて RenderAssets<GpuImage> に
+//      `GpuDepthTextureHandle` と同じ AssetId で手動登録する
+//   3. レンダーアプリ: `copy_depth_to_gpu_texture` がカメラの深度バッファを
+//      手動登録した Texture へ copy_texture_to_texture でコピーする
+//   4. マテリアル: AsBindGroup は Handle<Image> をキーに RenderAssets<GpuImage> を
+//      引くので、2 で登録した GpuImage (Raw Texture / 比較サンプラー) がそのまま
+//      シェーダーのバインディングに使われる
 //
-// 学習目的:
-//   - RenderDevice::create_texture() で GPU 上に深度テクスチャを直接作成
-//   - RenderAssets<GpuImage> / Assets<Image> アセットパイプラインを介さず
-//     wgpu テクスチャをコピー先に使用
-//   - copy_texture_to_texture のコピー先として生 Texture を渡す
-//
-// 注意:
-//   Bevy の標準マテリアル（AsBindGroup + #[texture(...)]）は
-//   Handle<Image> を前提としているため、Raw Texture をシェーダーで
-//   サンプリングするにはカスタムレンダーグラフまたは GpuImage の
-//   手動登録が必要です。本モジュールは「GPU テクスチャ作成＋コピー」
-//   までを焦点にしています。
+// ポイント:
+//   - AsBindGroup の `#[texture(...)]` / `#[sampler(...)]` は Handle<Image> を要求する。
+//     Bevy 側の解決処理は「Handle の AssetId で RenderAssets<GpuImage> を引く」だけなので、
+//     RenderAssets<GpuImage> に正しい AssetId で GpuImage を入れれば
+//     Assets<Image> → アセットパイプライン (抽出・prepare_asset) を経由しなくても描画できる。
+//   - ダミー Image は RenderAssetUsages::MAIN_WORLD のみにしておく。
+//     RENDER_WORLD が含まれると RenderAssetPlugin がダミー用の GpuImage を
+//     自動生成し、手動登録した GpuImage を上書きしてしまうため。
 // ============================================================================
 
 use bevy::{
-    app::{App, Plugin, Update},
+    asset::RenderAssetUsages,
     core_pipeline::schedule::{Core3d, Core3dSystems},
-    diagnostic::{FrameTimeDiagnosticsPlugin, DiagnosticsStore},
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    pbr::MaterialPlugin,
+    prelude::*,
     render::{
         camera::ExtractedCamera,
+        render_asset::RenderAssets,
         render_resource::{
-            Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, Texture,
-            TextureDimension, TextureFormat,
+            CompareFunction, Extent3d, Origin3d, SamplerDescriptor, TexelCopyTextureInfo,
+            TextureAspect, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+            TextureViewDescriptor,
         },
-        renderer::{RenderContext, RenderDevice},
+        renderer::{RenderContext, RenderDevice, ViewQuery},
+        texture::GpuImage,
         view::ViewDepthStencilTexture,
         RenderApp,
     },
-    prelude::*,
 };
 use tracing::{info, warn};
-use wgpu;
 
-// 深度テクスチャサイズ（テクセル単位）
-const GPU_DEPTH_TEXTURE_SIZE: u32 = 256;
+use crate::{
+    render::ShowDepthTextureMaterial,
+    world::DEPTH_TEXTURE_SIZE,
+};
 
-// GPU 上に作成した深度テクスチャを保持するリソース。
-// `texture` は初期状態では None で、RenderDevice によって作成後に Some になる。
-#[derive(Resource, Debug)]
+// ============================================================================
+// メインアプリ側のリソース
+// ============================================================================
+
+/// マテリアルへ渡す「深度テクスチャのハンドル」を保持するメインアプリ側リソース。
+///
+/// AsBindGroup は `Handle<Image>` をキーにしてレンダーワールドの
+/// `RenderAssets<GpuImage>` を参照する。そのため、実体を CPU で作らなくても
+/// 「AssetId を持つ Handle」だけは必要になる。
+/// ここでは AssetId を確保するためだけの空の Image (データなし) を登録する。
+#[derive(Resource, Clone, Debug)]
+pub struct GpuDepthTextureHandle(pub Handle<Image>);
+
+impl FromWorld for GpuDepthTextureHandle {
+    fn from_world(world: &mut World) -> Self {
+        let mut images = world.resource_mut::<Assets<Image>>();
+
+        // ダミー Image。new_uninit なのでピクセルデータ (CPU 配列) は持たない。
+        // RenderAssetUsages::MAIN_WORLD のみ → レンダーワールドへ抽出されず、
+        // GpuImage も自動生成されない (実体はこのモジュールで GPU 上に直接作る)。
+        let dummy_image = Image::new_uninit(
+            Extent3d {
+                width: DEPTH_TEXTURE_SIZE,
+                height: DEPTH_TEXTURE_SIZE,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            TextureFormat::Depth32Float,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+
+        // 強参照ハンドルを返す。この Handle が生きている間は Assets<Image> 内の
+        // ダミー Asset も解放されず、AssetId が安定し続ける。
+        GpuDepthTextureHandle(images.add(dummy_image))
+    }
+}
+
+// ============================================================================
+// レンダーアプリ側のリソース
+// ============================================================================
+
+/// GPU 上に直接作成した深度テクスチャ (GpuImage) を保持するレンダーワールド用リソース。
+///
+/// `image` は初期状態では None で、RenderDevice によって作成・登録後に Some になる。
+/// `image` の中身 (Texture / TextureView / Sampler) は毎フレーム作り直さず、
+/// 作成した 1 つを使い回す。マテリアルのバインドグループは GpuImage の
+/// TextureView / Sampler をキャッシュするため、作り直すと古いテクスチャを指したままになる。
+#[derive(Resource, Debug, Clone)]
 pub struct GpuDepthTexture {
-    pub texture: Option<Texture>,
+    /// マテリアルと RenderAssets<GpuImage> のキーとして使うハンドル。
+    pub handle: Handle<Image>,
+    /// GPU 上に直接作成し、RenderAssets<GpuImage> へ登録済みの GpuImage。
+    pub image: Option<GpuImage>,
     pub size: Extent3d,
     pub format: TextureFormat,
 }
 
-/// GPU 深度テクスチャ作成・コピーを統合するプラグイン。
-impl Plugin for GpuDepthTexture {
+/// GPU 深度テクスチャ作成・コピー・マテリアル登録を統合するプラグイン。
+#[derive(Default)]
+pub struct GpuDepthPlugin;
+
+impl Plugin for GpuDepthPlugin {
     fn build(&self, app: &mut App) {
-        // --- フレーム時間診断プラグイン（オーバーヘッド計測用）---
-        // FrameTimeDiagnosticsPlugin を追加すると、DiagnosticsStore を通じて
-        // FPS やフレーム時間を取得できるようになる。
-        app.add_plugins(FrameTimeDiagnosticsPlugin::default());
+        // --- メインアプリ側の登録 ---
+        // 1. ハンドル確保用リソース (FromWorld でダミー Image を Assets<Image> に登録)
+        //    Assets<Image> は DefaultPlugins (AssetPlugin) が作るので、
+        //    このプラグインは DefaultPlugins より後に追加すること。
+        app.init_resource::<GpuDepthTextureHandle>();
+
+        // 2. MaterialPlugin::<ShowDepthTextureMaterial> を登録する。
+        //    これが `Assets<ShowDepthTextureMaterial>` リソースと、
+        //    マテリアル抽出・特殊化・描画システムを作る。
+        //    以前は main.rs 側でコメントアウトされていたため、
+        //    `world_setup` の ResMut<Assets<ShowDepthTextureMaterial>> が
+        //    「Resource does not exist」でパニックしていた。
+        app.add_plugins(MaterialPlugin::<ShowDepthTextureMaterial>::default());
 
         // --- レンダーサブアプリ（RenderApp）への登録 ---
-        // GPU テクスチャ作成とコピーはレンダーワールドで実行する必要があるため、
-        // RenderApp の Core3d スケジュールにシステムを登録する。
+        // GPU テクスチャ作成とコピーはレンダーワールドで実行する必要がある。
+        let handle = app.world().resource::<GpuDepthTextureHandle>().0.clone();
+
         let render_app = app
             .get_sub_app_mut(RenderApp)
             .expect("RenderApp should be present");
 
         render_app
-            .init_resource::<GpuDepthTexture>()
-            // テクスチャ作成：Prepass より前に実行し、深度バッファが書き込まれる前に
+            // Handle はメインアプリ側で固定なので、ExtractResource せず
+            // プラグインビルド時にレンダーワールドのリソースへ直接埋め込む。
+            .insert_resource(GpuDepthTexture {
+                handle,
+                image: None,
+                size: Extent3d {
+                    width: DEPTH_TEXTURE_SIZE,
+                    height: DEPTH_TEXTURE_SIZE,
+                    depth_or_array_layers: 1,
+                },
+                format: TextureFormat::Depth32Float,
+            })
+            // テクスチャ作成 + GpuImage 登録：Prepass より前に実行し、
             // コピー先を準備しておく。
             .add_systems(
                 Core3d,
@@ -84,68 +166,88 @@ impl Plugin for GpuDepthTexture {
                     .after(Core3dSystems::Prepass)
                     .before(Core3dSystems::MainPass),
             );
-
-        // --- メインアプリでの診断ログ出力（Update）---
-        app.add_systems(Update, report_gpu_depth_diagnostics);
     }
 }
 
-/// GPU 上で深度テクスチャを直接作成するシステム。
+/// GPU 上で深度テクスチャを直接作成し、GpuImage として RenderAssets<GpuImage> に登録するシステム。
 ///
-/// `RenderDevice::create_texture()` を呼び出し、wgpu の Texture オブジェクトを
-/// レンダーワールド上で生成する。CPU 側の `Assets<Image>` やアセットサーバーを
-/// 介さないため、非同期ロード・準備ステップが発生しない。
+/// `RenderDevice::create_texture()` で wgpu の Texture を生成し、
+/// AsBindGroup が必要とする TextureView / 比較サンプラーと一緒に GpuImage を組み立てる。
+/// `GpuDepthTextureHandle` と同じ AssetId で RenderAssets<GpuImage> に挿入することで、
+/// `ShowDepthTextureMaterial` の `#[texture(0)]` / `#[sampler(1)]` から参照される。
 fn create_gpu_depth_texture(
     mut gpu_depth: ResMut<GpuDepthTexture>,
     render_device: Res<RenderDevice>,
+    mut gpu_images: ResMut<RenderAssets<GpuImage>>,
 ) {
-    // すでに作成済みならスキップ（1 回だけ実行）。
-    if gpu_depth.texture.is_some() {
+    // すでに作成・登録済みならスキップ（1 回だけ実行）。
+    if gpu_depth.image.is_some() {
         return;
     }
 
-    let size = Extent3d {
-        width: GPU_DEPTH_TEXTURE_SIZE,
-        height: GPU_DEPTH_TEXTURE_SIZE,
-        depth_or_array_layers: 1,
-    };
+    let size = gpu_depth.size;
+    let format = gpu_depth.format;
 
     // wgpu のテクスチャデスクリプタ。
-    // Bevy の TextureFormat は wgpu::TextureFormat と整合する。
-    let texture = render_device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("gpu_depth_texture"),
-        size: wgpu::Extent3d {
-            width: size.width,
-            height: size.height,
-            depth_or_array_layers: size.depth_or_array_layers,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Depth32Float,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
+    // GpuImage の texture_descriptor フィールドは 'static なラベル/フォーマットを要求するため、
+    // ライフタイムを 'static に固定して型を合わせる。
+    // usage は「コピー先 (COPY_DST)」と「シェーダーから読む (TEXTURE_BINDING)」のみ。
+    let texture_descriptor: TextureDescriptor<'static> =
+        TextureDescriptor {
+            label: Some("gpu_depth_texture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format,
+            usage: TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+
+    let texture = render_device.create_texture(&texture_descriptor);
+
+    // シェーダーの `texture_depth_2d` としてバインドするためのビュー。
+    let texture_view = texture.create_view(&TextureViewDescriptor::default());
+
+    // シェーダー側は `sampler_comparison` を宣言しているため、
+    // バインドするサンプラーも比較サンプラー (compare が Some) である必要がある。
+    // 元のサンプル (ImageSamplerDescriptor の compare: Always) に合わせる。
+    let sampler = render_device.create_sampler(&SamplerDescriptor {
+        label: Some("gpu_depth_texture_comparison_sampler"),
+        compare: Some(CompareFunction::Always),
+        ..default()
     });
 
-    *gpu_depth = GpuDepthTexture {
-        texture: Some(texture),
-        size,
-        format: TextureFormat::Depth32Float,
+    // GpuImage は「Bevy が Image から作る GPU 表現」と同じ構造体。
+    // 自前でフィールドを埋めてしまえば、アセットパイプラインを通さずに
+    // RenderAssets<GpuImage> へ登録できる。
+    let gpu_image = GpuImage {
+        texture: texture.clone(),
+        texture_view,
+        sampler,
+        texture_descriptor,
+        texture_view_descriptor: None,
+        had_data: false,
     };
+
+    // マテリアルの Handle<Image> と同じ AssetId で登録する。
+    // → AsBindGroup の解決処理がこの GpuImage を見つけられる。
+    gpu_images.insert(gpu_depth.handle.id(), gpu_image.clone());
+
+    // コピーシステムから使えるように保持する。
+    // (RenderAssets 側と Texture を共有しているので、コピーは同じ GPU テクスチャに書かれる)
+    gpu_depth.image = Some(gpu_image);
 
     info!(
         "GPU depth texture created: {}x{}, format={:?}",
-        GPU_DEPTH_TEXTURE_SIZE, GPU_DEPTH_TEXTURE_SIZE, TextureFormat::Depth32Float
+        DEPTH_TEXTURE_SIZE, DEPTH_TEXTURE_SIZE, format
     );
 }
 
 /// カメラの深度バッファから GPU テクスチャへコピーするシステム。
 ///
-/// `RenderAssets<GpuImage>.get(handle.id())` を介さず、直接 `Texture` へ
-/// `copy_texture_to_texture` を発行する。これでアセットパイプライン経由の
-/// ルックアップオーバーヘッドを回避できる。
+/// `RenderAssets<GpuImage>.get(handle.id())` を介さず、自前で保持している
+/// `GpuImage.texture` へ直接 `copy_texture_to_texture` を発行する。
 fn copy_depth_to_gpu_texture(
     // 現在レンダリング中のビュー（カメラ）に紐づく深度テクスチャを取得。
     view: ViewQuery<(&ExtractedCamera, &ViewDepthStencilTexture)>,
@@ -153,7 +255,7 @@ fn copy_depth_to_gpu_texture(
     mut ctx: RenderContext,
 ) {
     // テクスチャ未作成ならコピー不可。
-    let Some(gpu_texture) = &gpu_depth.texture else {
+    let Some(gpu_image) = &gpu_depth.image else {
         return;
     };
 
@@ -177,7 +279,7 @@ fn copy_depth_to_gpu_texture(
         },
         // --- コピー先: GPU 上で直接作成したテクスチャ ---
         TexelCopyTextureInfo {
-            texture: gpu_texture,
+            texture: &gpu_image.texture,
             mip_level: 0,
             origin: Origin3d::default(),
             aspect: TextureAspect::All,
@@ -193,13 +295,14 @@ fn copy_depth_to_gpu_texture(
 ///
 /// `DiagnosticsStore` からフレーム時間情報を取得し、オーバーヘッドの
 /// 目安として定期的に出力する。
+/// (現在は GpuDepthDiagnosticsPlugin 側で診断しているため未使用)
+#[allow(dead_code)]
 fn report_gpu_depth_diagnostics(
     diagnostics: Res<DiagnosticsStore>,
     gpu_depth: Option<Res<GpuDepthTexture>>,
 ) {
     // FPS 診断値を取得。
-    if let Some(fps_diagnostic) = diagnostics.get(&bevy::diagnostic::FrameTimeDiagnosticsPlugin::FPS)
-    {
+    if let Some(fps_diagnostic) = diagnostics.get(&FrameTimeDiagnosticsPlugin::FPS) {
         if let Some(fps_value) = fps_diagnostic.value() {
             info!(fps = %fps_value, "frame diagnostics");
         }
@@ -207,7 +310,7 @@ fn report_gpu_depth_diagnostics(
 
     // GPU テクスチャの作成状態をログ出力。
     if let Some(gpu_depth) = gpu_depth {
-        match &gpu_depth.texture {
+        match &gpu_depth.image {
             Some(_) => {
                 info!(
                     texture_size = ?gpu_depth.size,

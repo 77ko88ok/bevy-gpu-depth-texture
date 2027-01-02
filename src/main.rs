@@ -1,40 +1,28 @@
-/*
-use bevy_depth_texture_practice::*;
+// ============================================================================
+// エントリーポイント
+// ============================================================================
 
-mod setup;
-use setup::{
-    world_setup,
-};
+use bevy::prelude::*;
 
-mod render;
-use render::{
-    DemoDepthTexture,
-    ShowDepthTextureMaterial,
-    copy_depth_texture_system,
-};
-
-mod world;
-use world::{
-    cube::{
-        rotate_cube,
+use bevy_gpu_depth_texture::{
+    gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin,
+    // GpuDepthPlugin が以下をまとめて登録する:
+    //   - MaterialPlugin::<ShowDepthTextureMaterial> (Assets<ShowDepthTextureMaterial> を含む)
+    //   - GpuDepthTextureHandle (init_resource, ダミー Image で Handle を確保)
+    //   - RenderApp の Core3d への「GPU テクスチャ作成」「深度コピー」システム
+    // 以前は main.rs 側で MaterialPlugin 等をコメントアウトしていたため、
+    // world_setup が Assets<ShowDepthTextureMaterial> を見つけられずパニックしていた。
+    gpu_depth_texture::GpuDepthPlugin,
+    setup::world_setup,
+    world::{
+        camera::{draw_camera_gizmo, move_camera},
+        cube::rotate_cube,
     },
-    camera::{
-        draw_camera_gizmo,
-        move_camera,
-    }
 };
-
-// gpu tracing
-mod gpu_depth_diagnostics;
-use gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin;
-
-*/
-
-// 本コード
 
 fn main() {
     let mut app = App::new();
-    
+
     app.add_plugins(DefaultPlugins);
 
     // bevy_inspector_egui
@@ -47,33 +35,21 @@ fn main() {
     // gpu tracing
     app.add_plugins(GpuDepthDiagnosticsPlugin);
 
-    // 主実装
-    app.add_plugins(MaterialPlugin::<ShowDepthTextureMaterial>::default())
-        .add_plugins(ExtractResourcePlugin::<DemoDepthTexture>::default()) //ExtractResourcePluginでDemoDepthTextureをトレイトする必要があるのか？DemoDepthTextureのままではだめなのか？
-        .init_resource::<DemoDepthTexture>()
-        .add_systems(Startup, world_setup)
+    // 主実装 (GpuDepthPlugin は DefaultPlugins より後、かつ world_setup より前)
+    app.add_plugins(GpuDepthPlugin);
+
+    app.add_systems(Startup, world_setup)
         .add_systems(Update, rotate_cube)
         .add_systems(Update, draw_camera_gizmo)
         .add_systems(Update, move_camera);
 
-    let render_app = app
-        .get_sub_app_mut(RenderApp)
-        .expect("Render app should be present");
-
-    render_app.add_systems(
-        Core3d,
-        copy_depth_texture_system
-            .after(Core3dSystems::Prepass)
-            .before(Core3dSystems::MainPass),
-    );
-    
     //bevy_mod_debugdump
     //cargo run -- dump-schedule RenderGraph -o render_graph.dot
     //cargo run -- dump-schedule Core3d -o core3d.dot
     //cargo run -- dump-schedule renderapp::Render -o render.dot
     //cargo run -- dump-schedule ExtractSchedule --sub-app renderapp -o extract.dot
     //dot -Tsvg render_graph.dot -o render_graph.svg
-    app.add_plugins(bevy_mod_debugdump::CommandLineArgs);
+    //app.add_plugins(bevy_mod_debugdump::CommandLineArgs);
 
     app.run();
 }
