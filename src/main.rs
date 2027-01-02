@@ -2,16 +2,17 @@
 // エントリーポイント
 // ============================================================================
 
-use bevy::{
-    core_pipeline::schedule::{Core3d, Core3dSystems},
-    prelude::*,
-    render::{RenderApp, extract_resource::ExtractResourcePlugin},
-};
+use bevy::prelude::*;
 
 use bevy_gpu_depth_texture::{
     gpu_depth_diagnostics::GpuDepthDiagnosticsPlugin,
+    // GpuDepthPlugin が以下をまとめて登録する:
+    //   - MaterialPlugin::<ShowDepthTextureMaterial> (Assets<ShowDepthTextureMaterial> を含む)
+    //   - GpuDepthTextureHandle (init_resource, ダミー Image で Handle を確保)
+    //   - RenderApp の Core3d への「GPU テクスチャ作成」「深度コピー」システム
+    // 以前は main.rs 側で MaterialPlugin 等をコメントアウトしていたため、
+    // world_setup が Assets<ShowDepthTextureMaterial> を見つけられずパニックしていた。
     gpu_depth_texture::GpuDepthPlugin,
-    render::{DemoDepthTexture, ShowDepthTextureMaterial, copy_depth_texture_system},
     setup::world_setup,
     world::{
         camera::{draw_camera_gizmo, move_camera},
@@ -34,32 +35,13 @@ fn main() {
     // gpu tracing
     app.add_plugins(GpuDepthDiagnosticsPlugin);
 
-    // 主実装
+    // 主実装 (GpuDepthPlugin は DefaultPlugins より後、かつ world_setup より前)
     app.add_plugins(GpuDepthPlugin);
 
-    //.add_plugins(MaterialPlugin::<ShowDepthTextureMaterial>::default())
-    //.add_plugins(ExtractResourcePlugin::<DemoDepthTexture>::default()) //ExtractResourcePluginでDemoDepthTextureをトレイトする必要があるのか？DemoDepthTextureのままではだめなのか？
-    //.init_resource::<DemoDepthTexture>()
-    
-    app
-    .add_systems(Startup, world_setup)
-    .add_systems(Update, rotate_cube)
-    .add_systems(Update, draw_camera_gizmo)
-    .add_systems(Update, move_camera);
-
-    /*
-    let render_app = app
-        .get_sub_app_mut(RenderApp)
-        .expect("Render app should be present");
-
-    render_app.add_systems(
-        Core3d,
-        copy_depth_texture_system
-            .after(Core3dSystems::Prepass)
-            .before(Core3dSystems::MainPass),
-    );
-    */
-
+    app.add_systems(Startup, world_setup)
+        .add_systems(Update, rotate_cube)
+        .add_systems(Update, draw_camera_gizmo)
+        .add_systems(Update, move_camera);
 
     //bevy_mod_debugdump
     //cargo run -- dump-schedule RenderGraph -o render_graph.dot
