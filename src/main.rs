@@ -32,7 +32,7 @@ fn main() {
     // not function in this sample
 
     // gpu tracing
-    // app.add_plugins(GpuDepthDiagnosticsPlugin);
+    app.add_plugins(GpuDepthDiagnosticsPlugin);
 
     // 主実装
     app.add_plugins(GpuDepthPlugin);

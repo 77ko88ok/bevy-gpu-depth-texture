@@ -44,9 +44,9 @@ const GPU_DEPTH_TEXTURE_SIZE: u32 = 256;
 
 // GPU 上に作成した深度テクスチャを保持するリソース。
 // `texture` は初期状態では None で、RenderDevice によって作成後に Some になる。
-#[derive(Resource, Debug)]
+#[derive(Resource, Debug, Clone)]
 pub struct GpuDepthTexture {
-    pub texture: Option<Texture>,
+    pub texture: Option<Handle<Image>>, // Option<Texture>
     pub size: Extent3d,
     pub format: TextureFormat,
 }
@@ -74,7 +74,8 @@ impl Plugin for GpuDepthPlugin {
         // --- フレーム時間診断プラグイン（オーバーヘッド計測用）---
         // FrameTimeDiagnosticsPlugin を追加すると、DiagnosticsStore を通じて
         // FPS やフレーム時間を取得できるようになる。
-        app.add_plugins(FrameTimeDiagnosticsPlugin::default());
+        // FrameTimeDiagnosticsPlugsinが重複するのでコメントアウト
+        //app.add_plugins(FrameTimeDiagnosticsPlugin::default());
 
         // --- レンダーサブアプリ（RenderApp）への登録 ---
         // GPU テクスチャ作成とコピーはレンダーワールドで実行する必要があるため、
@@ -101,7 +102,9 @@ impl Plugin for GpuDepthPlugin {
             );
 
         // --- メインアプリでの診断ログ出力（Update）---
-        app.add_systems(Update, report_gpu_depth_diagnostics);
+        // main.rsでadd_plugins(GpuDepthDiagnosticsPlugin)で試す
+        //app.add_systems(Update, report_gpu_depth_diagnostics);
+        
     }
 }
 
@@ -192,7 +195,7 @@ fn copy_depth_to_gpu_texture(
         },
         // --- コピー先: GPU 上で直接作成したテクスチャ ---
         TexelCopyTextureInfo {
-            texture: gpu_texture,
+            texture: texture,
             mip_level: 0,
             origin: Origin3d::default(),
             aspect: TextureAspect::All,

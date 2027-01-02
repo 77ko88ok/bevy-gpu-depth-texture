@@ -7,8 +7,8 @@ use bevy::{
         extract_resource::ExtractResource,
         render_asset::RenderAssets,
         render_resource::{
-            AsBindGroup, Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, TextureDimension,
-            TextureFormat,
+            AsBindGroup, Extent3d, Origin3d, TexelCopyTextureInfo, TextureAspect, TextureDimension, 
+            TextureFormat, Texture
         },
         renderer::{RenderContext, ViewQuery},
         texture::GpuImage,
@@ -20,7 +20,9 @@ use bevy::{
 
 use crate::world::DEPTH_TEXTURE_SIZE;
 
-static SHADER_ASSET_PATH: &str = "shaders/show_depth_texture_material_annotated.wesl";
+use crate::gpu_depth_texture::GpuDepthTexture;
+
+static SHADER_ASSET_PATH: &str = "shaders/gpu_depth_texture_material_annotated.wesl";
 
 
 #[derive(Clone, Debug, Asset, TypePath, AsBindGroup)]
@@ -133,7 +135,7 @@ pub fn spawn_plane(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     show_depth_texture_materials: &mut Assets<ShowDepthTextureMaterial>,
-    demo_depth_texture: &DemoDepthTexture,
+    demo_depth_texture: &GpuDepthTexture, // &DemoDepthTexture -> &GpuDepthTexture
 
 ) {
 
@@ -146,7 +148,7 @@ pub fn spawn_plane(
 
     let show_depth_texture_material = show_depth_texture_materials.add(
         ShowDepthTextureMaterial {
-            depth_texture: Some(demo_depth_texture.0.clone())
+            depth_texture: Some(demo_depth_texture.texture.clone())
         }
     );
 
