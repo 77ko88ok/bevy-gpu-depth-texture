@@ -49,7 +49,7 @@ fn main() {
     //cargo run -- dump-schedule renderapp::Render -o render.dot
     //cargo run -- dump-schedule ExtractSchedule --sub-app renderapp -o extract.dot
     //dot -Tsvg render_graph.dot -o render_graph.svg
-    //app.add_plugins(bevy_mod_debugdump::CommandLineArgs);
+    app.add_plugins(bevy_mod_debugdump::CommandLineArgs);
 
     app.run();
 }

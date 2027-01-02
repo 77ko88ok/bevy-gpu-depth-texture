@@ -9,7 +9,6 @@ bevy = {version = "0.20" , default-features = false, features = ["3d", "ui"]} #,
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 bevy_mod_debugdump = { path = "../bevy_mod_debugdump_arranged" }
-install = "0.0.0"
 # wgpu は直接依存させず、bevy が内部で使っているもの
 # (bevy 0.20.1 は wgpu 30.0.2) を render_resource 経由で使う。
 
